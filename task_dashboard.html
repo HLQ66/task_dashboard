@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>采集任务集看板（实时版）</title>
+<style>
+  :root {
+    --bg: #eef1f7;
+    --card: #ffffff;
+    --border: #e8ecf3;
+    --text: #1d2530;
+    --text-sub: #6c7787;
+    --text-faint: #98a2b3;
+    --accent: #4f6ef7;
+    --accent-2: #7c9bff;
+    --accent-soft: #ecf1fe;
+    --green: #16a34a;
+    --green-soft: #e9f7ef;
+    --orange: #f59e0b;
+    --orange-soft: #fef3e2;
+    --red: #e5484d;
+    --red-soft: #fdecec;
+    --radius: 16px;
+    --shadow: 0 1px 3px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topnav {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(255, 255, 255, .88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topnav .inner {
+    max-width: 1200px; margin: 0 auto; padding: 16px 28px;
+    display: flex; align-items: center; gap: 13px;
+  }
+  .topnav .logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 17px; box-shadow: 0 4px 10px rgba(79, 110, 247, .3);
+  }
+  .topnav h1 { font-size: 17px; font-weight: 650; letter-spacing: .2px; }
+  .topnav .sub { font-size: 12px; color: var(--text-sub); margin-top: 1px; }
+  .topnav .spacer { flex: 1; }
+  .topnav .meta { font-size: 12px; color: var(--text-faint); text-align: right; }
+  .refresh-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); background: #fff; color: var(--accent);
+    border-radius: 10px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+    transition: all .15s;
+  }
+  .refresh-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 26px 28px 48px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px 22px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+  }
+  .stat-card::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  }
+  .stat-card .label { font-size: 13px; color: var(--text-sub); }
+  .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat-card .value small { font-size: 13px; font-weight: 400; color: var(--text-sub); margin-left: 5px; }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .panel-head {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .panel-head h2 { font-size: 15px; font-weight: 650; }
+  .panel-head .count { font-size: 12px; color: var(--text-faint); margin-left: 8px; font-weight: 400; }
+
+  .search-box { position: relative; }
+  .search-box svg {
+    position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+    width: 16px; height: 16px; stroke: var(--text-faint);
+  }
+  .search-box input {
+    width: 260px; padding: 9px 14px 9px 38px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 10px; background: #f7f8fb;
+    outline: none; transition: all .15s; color: var(--text);
+  }
+  .search-box input::placeholder { color: var(--text-faint); }
+  .search-box input:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th {
+    text-align: left; font-size: 12px; color: var(--text-faint); font-weight: 500;
+    padding: 13px 24px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    background: #fafbfd;
+  }
+  tbody td { padding: 15px 24px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  .row-link { cursor: pointer; transition: background .12s; }
+  .row-link:hover { background: #f7f9ff; }
+
+  .name-cell { max-width: 340px; }
+  .name-cell .title { font-weight: 500; }
+  .name-cell .tid { font-size: 12px; color: var(--text-faint); margin-top: 3px; }
+
+  .badge {
+    display: inline-flex; align-items: center; padding: 3px 11px; border-radius: 999px;
+    font-size: 12px; white-space: nowrap; background: var(--accent-soft); color: var(--accent);
+  }
+  .badge.ego { background: var(--green-soft); color: var(--green); }
+  .badge.default { background: #f1f3f7; color: var(--text-sub); }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 10px;
+    border-radius: 999px; white-space: nowrap;
+  }
+  .tag::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .tag.overdue { background: var(--red-soft); color: var(--red); }
+  .tag.soon { background: var(--orange-soft); color: var(--orange); }
+  .tag.ok { background: var(--green-soft); color: var(--green); }
+
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .time { color: var(--text-sub); font-size: 13px; white-space: nowrap; }
+  .muted { color: var(--text-faint); }
+
+  .progress { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+  .progress .bar { flex: 1; height: 8px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+  .progress .bar > i {
+    display: block; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width .25s;
+  }
+  .progress .bar > i.green { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .progress .bar > i.orange { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .progress .pct { font-size: 12px; color: var(--text-sub); width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 14px;
+    color: var(--accent); cursor: pointer; background: none; border: none; padding: 0;
+    margin-bottom: 18px; font-weight: 500;
+  }
+  .back-btn:hover { text-decoration: underline; }
+
+  .detail-head {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 26px 28px; margin-bottom: 20px; box-shadow: var(--shadow);
+    border-left: 4px solid var(--accent);
+  }
+  .detail-head .title { font-size: 20px; font-weight: 700; margin-bottom: 14px; }
+  .detail-meta { display: flex; flex-wrap: wrap; gap: 12px 26px; font-size: 13px; color: var(--text-sub); }
+  .detail-meta b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .detail-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .detail-stats .stat-card { padding: 18px 22px; }
+
+  .empty { padding: 48px 20px; text-align: center; color: var(--text-faint); font-size: 14px; }
+
+  /* 加载 / 错误态 */
+  .state-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 60px 24px; text-align: center;
+  }
+  .spinner {
+    width: 34px; height: 34px; margin: 0 auto 16px; border-radius: 50%;
+    border: 3px solid var(--accent-soft); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .state-box .title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .state-box .desc { font-size: 13px; color: var(--text-sub); }
+  .state-box .err { color: var(--red); font-size: 13px; margin: 10px 0 18px; }
+  .state-box button {
+    border: none; background: var(--accent); color: #fff; border-radius: 10px;
+    padding: 10px 22px; font-size: 14px; cursor: pointer;
+  }
+  .state-box button:hover { background: #3b5ce0; }
+
+  @media (max-width: 960px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .detail-stats { grid-template-columns: 1fr; }
+    .container { padding: 18px 16px 40px; }
+    .hide-sm { display: none; }
+    .search-box input { width: 100%; }
+    .search-box { width: 100%; }
+    table { font-size: 13px; }
+    tbody td, thead th { padding: 13px 16px; }
+  }
+</style>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="inner">
+      <div class="logo">采</div>
+      <div>
+        <h1>采集任务集看板</h1>
+        <div class="sub">实时请求 · 任务集 / 岗位采集进度明细</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="meta" id="tokenMeta"></div>
+      <button class="refresh-btn" id="refreshBtn" onclick="loadData()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        刷新数据
+      </button>
+    </div>
+  </nav>
+
+  <div class="container" id="app"></div>
+
+<script>
+/* ===== 接口配置（仅本地自用，Token 请勿外发） ===== */
+const CONFIG = {
+  BASE: "https://api.genrobotai.com",
+  TOKEN: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1LTRxN3h3cGd1IiwiYXVkIjoib3BzIiwidGlkIjoidC1nZW5yb2JvdCIsInR5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY0MzA1OTIsImV4cCI6MTc5NzcyNjU5Mn0.WtVwAVEh4Bhl3Q97WPxxjTNDBWAW7QgtSmlKNtgkw20",
+  PAGE_SIZE: 100
+};
+
+/* ===== 运行状态 ===== */
+let DATA = [];
+let keyword = "";
+let loading = false;
+let loadError = "";
+let lastSyncText = "";
+
+/* ===== 接口请求 ===== */
+async function apiGet(path, params) {
+  const q = new URLSearchParams();
+  Object.entries(params || {}).forEach(([k, v]) => q.set(k, v == null ? "" : v));
+  const url = CONFIG.BASE + path + (q.toString() ? "?" + q.toString() : "");
+  const resp = await fetch(url, {
+    headers: { Authorization: CONFIG.TOKEN, Accept: "application/json" }
+  });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  const body = await resp.json();
+  if (body.code && body.code !== 0) throw new Error(body.message || ("code " + body.code));
+  return body.data || {};
+}
+
+async function fetchAll(path, params) {
+  let items = [], page = 1, total, data = {};
+  while (true) {
+    data = await apiGet(path, Object.assign({}, params, { page: page, page_size: CONFIG.PAGE_SIZE }));
+    const batch = data.items || [];
+    items = items.concat(batch);
+    total = data.total;
+    if (!batch.length) break;
+    if (total != null && items.length >= total) break;
+    if (batch.length < CONFIG.PAGE_SIZE) break;
+    page++;
+  }
+  return { items: items, data: data };
+}
+
+function schemaLabel(schema) {
+  const s = schema || "";
+  const hasEgo = s.includes("ego");
+  const hasFinger = s.includes("finger");
+  if (hasEgo && !hasFinger) return "单ego";
+  if (hasEgo && hasFinger) return "ego+双finger";
+  return s;
+}
+
+/* ===== 数据聚合 ===== */
+async function loadData() {
+  loading = true;
+  loadError = "";
+  document.getElementById("refreshBtn").disabled = true;
+  route();
+  try {
+    const setParams = {
+      keyword: "", name: "", collect_device_schemas: "", collect_device_modes: "",
+      task_types: "", vendor_ids: "", priorities: "",
+      statuses: "pending,in_progress,paused", scenario_skill_tree_node_path: "",
+      service_target: "", with_qrcode: "", collector_user_ids: "",
+      collection_mode: "", collect_source_codes: "", sort_by: "", sort_order: "",
+      include_sst_summary: "false"
+    };
+    const { items: sets } = await fetchAll("/collect/task-sets", setParams);
+    const out = [];
+
+    for (const ts of sets) {
+      const summary = ts.summary || {};
+      const { items: tasks, data: taskData } = await fetchAll(
+        "/collect/task-sets/" + ts.task_set_id + "/tasks",
+        { keyword: "", collector_user_ids: "", statuses: "", sort_by: "", sort_order: "" }
+      );
+      const tsObj = taskData.task_set || {};
+      const comm = tsObj.commercial_positions || [];
+      const cfg = {};
+      comm.forEach(c => {
+        cfg[c.position_id] = { position: c.position || "", headcount: c.headcount, per_person_duration: c.per_person_duration };
+      });
+
+      const grouped = {};
+      tasks.forEach(t => {
+        const collected = t.collected_duration || 0;
+        const positions = t.collector_positions || [];
+        const allocations = t.position_allocations || [];
+        if (!allocations.length) {
+          const g = grouped[null] || (grouped[null] = { position: positions[0] || "", collected: 0 });
+          g.collected += collected;
+          return;
+        }
+        allocations.forEach((alloc, i) => {
+          const pid = alloc.position_id;
+          const pname = positions[i] || positions[0] || "";
+          const g = grouped[pid] || (grouped[pid] = { position: pname, collected: 0 });
+          g.collected += collected;
+        });
+      });
+
+      const details = [];
+      Object.keys(cfg).forEach(pid => {
+        const c = cfg[pid];
+        const g = grouped[pid] || { position: c.position, collected: 0 };
+        details.push({
+          position_id: pid,
+          position: g.position || c.position,
+          headcount: c.headcount,
+          per_person_duration: c.per_person_duration,
+          collected_duration: g.collected
+        });
+      });
+      Object.keys(grouped).forEach(pid => {
+        if (!(pid in cfg)) {
+          const g = grouped[pid];
+          details.push({
+            position_id: pid, position: g.position, headcount: null,
+            per_person_duration: null, collected_duration: g.collected
+          });
+        }
+      });
+
+      out.push({
+        task_set_id: ts.task_set_id,
+        name: ts.name || "",
+        collect_device_schema: ts.collect_device_schema || "",
+        schema_label: schemaLabel(ts.collect_device_schema),
+        create_time_ms: ts.create_time_ms || 0,
+        deadline_ms: ts.deadline_ms || 0,
+        required_duration: ts.required_duration || 0,
+        collected_duration_sum: summary.collected_duration_sum || 0,
+        task_count: tasks.length,
+        positions: details
+      });
+    }
+    DATA = out;
+    const d = new Date();
+    const p = n => String(n).padStart(2, "0");
+    lastSyncText = `同步于 ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    document.getElementById("tokenMeta").textContent = [tokenExpText(), lastSyncText].filter(Boolean).join(" · ");
+  } catch (e) {
+    loadError = (e && e.message) || String(e);
+  }
+  loading = false;
+  document.getElementById("refreshBtn").disabled = false;
+  route();
+}
+
+/* ===== 工具函数 ===== */
+function fmtTime(ms) {
+  if (!ms) return "-";
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function fmtHours(sec) {
+  if (sec === null || sec === undefined) return "-";
+  return (sec / 3600).toFixed(2);
+}
+function positionRequiredHours(perPersonSec) {
+  if (perPersonSec === null || perPersonSec === undefined) return null;
+  return (perPersonSec / 3600) * 4;
+}
+function pct(part, whole) {
+  if (!whole || whole <= 0) return 0;
+  return Math.min(100, (part / whole) * 100);
+}
+function progressBar(part, whole) {
+  const p = pct(part, whole);
+  const cls = p >= 100 ? "green" : p >= 50 ? "" : "orange";
+  return `<div class="progress">
+    <div class="bar"><i class="${cls}" style="width:${p.toFixed(1)}%"></i></div>
+    <span class="pct">${p.toFixed(1)}%</span>
+  </div>`;
+}
+function deadlineTag(ms) {
+  if (!ms) return '<span class="muted">-</span>';
+  const now = Date.now();
+  if (ms < now) return '<span class="tag overdue">已逾期</span>';
+  if (ms - now < 3 * 86400 * 1000) return '<span class="tag soon">临近截止</span>';
+  return '<span class="tag ok">进行中</span>';
+}
+function matchKeyword(set, kw) {
+  if (!kw) return true;
+  const tokens = kw.trim().toLowerCase().split(/\s+/);
+  const hay = `${set.name || ""} ${set.task_set_id || ""}`.toLowerCase();
+  return tokens.every(t => hay.includes(t));
+}
+function escapeHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+function tokenExpText() {
+  try {
+    const payload = CONFIG.TOKEN.split(" ")[1].split(".")[1];
+    const j = JSON.parse(atob(payload));
+    if (j.exp) return "Token 有效期至 " + fmtTime(j.exp * 1000);
+  } catch (e) {}
+  return "";
+}
+
+/* ===== 视图：状态页 ===== */
+function renderLoading() {
+  document.getElementById("app").innerHTML = `
+    <div class="state-box">
+      <div class="spinner"></div>
+      <div class="title">正在拉取任务集数据…</div>
+      <div class="desc">正在分页请求任务集与子任务接口并汇总岗位时长，请稍候</div>
+    </div>`;
+}
+function renderError() {
+  document.getElementById("app").innerHTML = `
+    <div class="state-box">
+      <div class="title">数据加载失败</div>
+      <div class="err">${escapeHtml(loadError)}</div>
+      <div class="desc">可能是网络异常、Token 已过期或接口跨域受限；Token 过期后请更换 CONFIG 中的 TOKEN</div>
+      <div style="margin-top:20px"><button onclick="loadData()">重试</button></div>
+    </div>`;
+}
+
+/* ===== 视图：任务集列表 ===== */
+function sortedSets() {
+  return DATA.slice().sort((a, b) => (b.deadline_ms || 0) - (a.deadline_ms || 0));
+}
+
+function renderListShell() {
+  const app = document.getElementById("app");
+  const totalPositions = DATA.reduce((s, x) => s + (x.positions || []).length, 0);
+  const totalRequired = DATA.reduce((s, x) => s + (x.required_duration || 0), 0);
+  const totalCollected = DATA.reduce((s, x) => s + (x.collected_duration_sum || 0), 0);
+
+  app.innerHTML = `
+    <div class="stats">
+      <div class="stat-card">
+        <div class="label">任务集总数</div>
+        <div class="value">${DATA.length}<small>个</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">岗位总数</div>
+        <div class="value">${totalPositions}<small>个</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">要求总时长</div>
+        <div class="value">${fmtHours(totalRequired)}<small>小时</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">已采总时长</div>
+        <div class="value">${fmtHours(totalCollected)}<small>小时</small></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>任务集列表<span class="count" id="listCount"></span></h2>
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input id="searchInput" type="text" placeholder="搜索任务集名称 / ID" value="${escapeHtml(keyword)}">
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>任务集名称</th><th>采集方式</th><th>岗位总数</th><th>创建时间</th>
+            <th>截止日期</th><th>要求时长</th><th>已采时长</th><th>完成进度</th>
+          </tr>
+        </thead>
+        <tbody id="listBody"></tbody>
+      </table>
+    </div>`;
+
+  const input = document.getElementById("searchInput");
+  input.addEventListener("input", () => { keyword = input.value; renderRows(); });
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  renderRows();
+}
+
+function renderRows() {
+  const body = document.getElementById("listBody");
+  if (!body) return;
+  const filtered = sortedSets().filter(x => matchKeyword(x, keyword));
+  document.getElementById("listCount").textContent = `（${filtered.length} / ${DATA.length}）`;
+
+  if (!filtered.length) {
+    body.innerHTML = '<tr><td colspan="8" class="empty">未找到匹配的任务集</td></tr>';
+    return;
+  }
+
+  body.innerHTML = filtered.map(x => {
+    const schemaCls = x.schema_label === "单ego" ? "badge ego"
+      : x.schema_label === "ego+双finger" ? "badge" : "badge default";
+    const posCount = (x.positions || []).length;
+    return `<tr class="row-link" onclick="goDetail('${x.task_set_id}')">
+      <td class="name-cell">
+        <div class="title">${escapeHtml(x.name)}</div>
+        <div class="tid">${x.task_set_id} · 子任务 ${x.task_count} 个</div>
+      </td>
+      <td><span class="${schemaCls}">${escapeHtml(x.schema_label)}</span></td>
+      <td class="num">${posCount}</td>
+      <td class="hide-sm time">${fmtTime(x.create_time_ms)}</td>
+      <td>
+        <div class="time">${fmtTime(x.deadline_ms)}</div>
+        <div style="margin-top:4px">${deadlineTag(x.deadline_ms)}</div>
+      </td>
+      <td class="num">${fmtHours(x.required_duration)}<small class="muted"> h</small></td>
+      <td class="num">${fmtHours(x.collected_duration_sum)}<small class="muted"> h</small></td>
+      <td>${progressBar(x.collected_duration_sum || 0, x.required_duration || 0)}</td>
+    </tr>`;
+  }).join("");
+}
+
+/* ===== 视图：任务集详情 ===== */
+function renderDetail(id) {
+  const app = document.getElementById("app");
+  const set = DATA.find(x => x.task_set_id === id);
+  if (!set) { renderListShell(); return; }
+
+  const positions = set.positions || [];
+  let sumReq = 0, sumCollected = 0;
+  const rows = positions.map(p => {
+    const reqH = positionRequiredHours(p.per_person_duration);
+    const collectedSec = p.collected_duration || 0;
+    const collectedH = collectedSec / 3600;
+    if (reqH !== null) sumReq += reqH;
+    sumCollected += collectedH;
+    const reqText = reqH === null ? "-" : reqH.toFixed(2);
+    return `<tr class="row-link">
+      <td class="name-cell"><div class="title">${escapeHtml(p.position || "-")}</div></td>
+      <td class="num">${p.headcount === null || p.headcount === undefined ? "-" : p.headcount}</td>
+      <td class="num">${reqText}<small class="muted"> h</small></td>
+      <td class="num">${collectedH.toFixed(2)}<small class="muted"> h</small></td>
+      <td>${progressBar(collectedH, reqH || 0)}</td>
+    </tr>`;
+  }).join("");
+
+  app.innerHTML = `
+    <button class="back-btn" onclick="goList()">← 返回任务集列表</button>
+    <div class="detail-head">
+      <div class="title">${escapeHtml(set.name)}</div>
+      <div class="detail-meta">
+        <span>采集方式：<b>${escapeHtml(set.schema_label)}</b></span>
+        <span>创建时间：<b>${fmtTime(set.create_time_ms)}</b></span>
+        <span>截止日期：<b>${fmtTime(set.deadline_ms)}</b> ${deadlineTag(set.deadline_ms)}</span>
+        <span>任务集要求：<b>${fmtHours(set.required_duration)} h</b></span>
+        <span>任务集已采：<b>${fmtHours(set.collected_duration_sum)} h</b></span>
+      </div>
+    </div>
+    <div class="detail-stats">
+      <div class="stat-card">
+        <div class="label">岗位数量</div>
+        <div class="value">${positions.length}<small>个</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">岗位要求总时长</div>
+        <div class="value">${sumReq.toFixed(2)}<small>小时</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">岗位已采总时长</div>
+        <div class="value">${sumCollected.toFixed(2)}<small>小时</small></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>岗位采集明细<span class="count">（${positions.length} 个岗位）</span></h2></div>
+      <table>
+        <thead>
+          <tr>
+            <th>岗位名称</th><th>岗位人数</th><th>岗位要求时长</th><th>岗位已采集时长</th><th>完成进度</th>
+          </tr>
+        </thead>
+        <tbody>${rows || '<tr><td colspan="5" class="empty">暂无岗位明细</td></tr>'}</tbody>
+      </table>
+    </div>`;
+}
+
+/* ===== 路由 ===== */
+function goList() { location.hash = "#/"; }
+function goDetail(id) { location.hash = `#/set/${id}`; }
+function route() {
+  if (loading) { renderLoading(); return; }
+  if (loadError) { renderError(); return; }
+  const hash = location.hash || "#/";
+  const m = hash.match(/^#\/set\/(.+)$/);
+  if (m) renderDetail(m[1]); else renderListShell();
+}
+window.addEventListener("hashchange", route);
+
+/* 顶部 Token 信息 */
+document.getElementById("tokenMeta").textContent = [tokenExpText(), lastSyncText].filter(Boolean).join(" · ");
+
+/* 首次进入自动拉取 */
+loadData();
+</script>
+</body>
+</html>
